@@ -1,23 +1,31 @@
 import { useEffect, useState } from "react";
 import { formatEngineering, parseEngineering, UNITS } from "./engineering";
-import { PARAMS, qualityFactor, resonanceFrequency, updateQualityFactor, type ChartRange, type CircuitObject, type FrequencyUnit, type ObjectType, type ParameterKey } from "./model";
+import { circuitLabel, PARAMS, qualityFactor, resonanceFrequency, updateQualityFactor, type ChartRange, type CircuitObject, type FrequencyUnit, type ObjectType, type ParameterKey, type Topology } from "./model";
 
-const TYPES: ObjectType[] = ["R", "L", "C", "RL", "RC", "LC", "RLC"];
+const ADD_OPTIONS: { type: ObjectType; topology: Topology }[] = [
+  ...(["R", "L", "C", "RL", "RC", "LC", "RLC"] as ObjectType[]).map((type) => ({ type, topology: "series" as const })),
+  { type: "RC", topology: "parallel" },
+  { type: "RL", topology: "parallel" },
+  { type: "LC", topology: "parallel" },
+];
 
 type Props = {
   objects: CircuitObject[];
   selectedId: string | null;
-  onAdd: (type: ObjectType) => void;
+  onAdd: (type: ObjectType, topology: Topology) => void;
   onSelect: (id: string) => void;
   onUpdate: (object: CircuitObject) => void;
   onDelete: (id: string) => void;
   onClear: () => void;
   onExport: () => void;
   onImport: () => void;
+  onReset: () => void;
   range: ChartRange;
   onRangeChange: (range: ChartRange) => void;
   frequencyUnit: FrequencyUnit;
   onFrequencyUnitChange: (unit: FrequencyUnit) => void;
+  showResonanceGuide: boolean;
+  onShowResonanceGuideChange: (show: boolean) => void;
 };
 
 function ParameterField({ object, parameter, onUpdate }: { object: CircuitObject; parameter: ParameterKey; onUpdate: (object: CircuitObject) => void }) {
@@ -47,24 +55,23 @@ export function Sidebar(props: Props) {
   return (
     <aside className="sidebar">
       <header className="brand">
-        <div className="brand-mark"><span /><span /><span /></div>
-        <div><h1>Reactance</h1><p>Workbench</p></div>
+        <div><h1>Reactance Workbench</h1></div>
       </header>
       <section className="add-section">
-        <div className="section-title"><span>Add object</span><span>{props.objects.length} ACTIVE</span></div>
+        <div className="section-title"><span>Add Object</span><span>{props.objects.length} Active</span></div>
         <div className="add-grid">
-          {TYPES.map((type) => <button key={type} className={`add-button type-${type.toLowerCase()}`} onClick={() => props.onAdd(type)}><b>＋</b>{type}</button>)}
+          {ADD_OPTIONS.map(({ type, topology }) => <button key={`${topology}-${type}`} className={`add-button type-${type.toLowerCase()}`} onClick={() => props.onAdd(type, topology)}>{circuitLabel(type, topology)}</button>)}
         </div>
       </section>
-      <RangeEditor range={props.range} onChange={props.onRangeChange} frequencyUnit={props.frequencyUnit} onFrequencyUnitChange={props.onFrequencyUnitChange} />
+      <RangeEditor range={props.range} onChange={props.onRangeChange} frequencyUnit={props.frequencyUnit} onFrequencyUnitChange={props.onFrequencyUnitChange} showResonanceGuide={props.showResonanceGuide} onShowResonanceGuideChange={props.onShowResonanceGuideChange} />
       <section className="objects-section">
         <div className="section-title"><span>Objects</span>{props.objects.length > 0 && <button className="text-button" onClick={props.onClear}>Clear</button>}</div>
         <div className="object-list">
-          {props.objects.length === 0 && <div className="empty-state"><div>＋</div><p>No circuit objects yet</p><span>Add one above to begin plotting.</span></div>}
+          {props.objects.length === 0 && <div className="empty-state"><div>＋</div><p>No Circuit Objects Yet</p><span>Add One Above To Begin Plotting.</span></div>}
           {props.objects.map((object) => (
             <div key={object.id} role="button" tabIndex={0} className={`object-row ${props.selectedId === object.id ? "active" : ""}`} onClick={() => props.onSelect(object.id)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); props.onSelect(object.id); } }}>
               <i style={{ background: object.color }} />
-              <span className="object-type">{object.type}</span>
+              <span className="object-type">{circuitLabel(object.type, object.topology)}</span>
               <span className="object-info"><strong>{object.name}</strong><small>{PARAMS[object.type].map((p) => formatEngineering(object[p]!, UNITS[p], 3)).join(" · ")}</small></span>
               <button className={`object-toggle ${object.visible ? "on" : ""}`} role="switch" aria-checked={object.visible} aria-label={`${object.visible ? "Disable" : "Enable"} ${object.name}`} title={`${object.visible ? "Disable" : "Enable"} ${object.name}`} onClick={(event) => { event.stopPropagation(); props.onUpdate({ ...object, visible: !object.visible }); }}><span className="object-switch-track"><span className="object-switch-thumb" /></span></button>
               <button className="delete" aria-label={`Delete ${object.name}`} title={`Delete ${object.name}`} onClick={(event) => { event.stopPropagation(); props.onDelete(object.id); }}>×</button>
@@ -74,29 +81,35 @@ export function Sidebar(props: Props) {
       </section>
       {selected && (
         <section className="editor">
-          <div className="section-title"><span>Edit selection</span><span className="selection-type" style={{ color: selected.color }}>{selected.type}</span></div>
-          <label className="field"><span>NAME</span><input value={selected.name} onChange={(e) => props.onUpdate({ ...selected, name: e.target.value })} /></label>
+          <div className="section-title"><span>Edit Selection</span><span className="selection-type" style={{ color: selected.color }}>{circuitLabel(selected.type, selected.topology)}</span></div>
+          <label className="field"><span>Name</span><input value={selected.name} onChange={(e) => props.onUpdate({ ...selected, name: e.target.value })} /></label>
           {PARAMS[selected.type].map((parameter) => <ParameterField key={`${selected.id}-${parameter}`} object={selected} parameter={parameter} onUpdate={props.onUpdate} />)}
           {q !== null && <QualityField object={selected} value={q} onUpdate={props.onUpdate} />}
-          {resonance && <div className="resonance-card"><span>RESONANCE</span><strong>{formatEngineering(resonance, "Hz")}</strong><small>{formatEngineering(2 * Math.PI * resonance, "rad/s")}</small></div>}
-          <label className="color-field"><span>CURVE COLOR</span><input type="color" value={selected.color} onChange={(e) => props.onUpdate({ ...selected, color: e.target.value })} /></label>
+          {resonance && <label className="field resonance-field"><span>Resonance</span><input readOnly aria-readonly="true" aria-label={`Resonance In ${props.frequencyUnit === "hz" ? "Hz" : "Radians Per Second"}`} value={props.frequencyUnit === "hz" ? formatEngineering(resonance, "Hz") : formatEngineering(2 * Math.PI * resonance, "rad/s")} /></label>}
+          <label className="color-field"><span>Curve Color</span><input type="color" value={selected.color} onChange={(e) => props.onUpdate({ ...selected, color: e.target.value })} /></label>
         </section>
       )}
-      <footer className="sidebar-footer"><button onClick={props.onImport}>Import JSON</button><button onClick={props.onExport}>Export JSON</button></footer>
+      <footer className="sidebar-footer">
+        <button onClick={props.onImport}>Import Json</button><button onClick={props.onExport}>Export Json</button><button onClick={props.onReset}>Reset</button>
+        <a className="repo-link" href="https://github.com/falkkyburz/reactanceworkbench" target="_blank" rel="noreferrer" aria-label="Reactance Workbench on GitHub">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .7A11.5 11.5 0 0 0 8.36 23.1c.58.1.79-.25.79-.56v-2.23c-3.22.7-3.9-1.37-3.9-1.37-.52-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.7.08-.7 1.17.08 1.78 1.2 1.78 1.2 1.04 1.78 2.72 1.27 3.38.97.1-.75.4-1.27.74-1.56-2.57-.29-5.28-1.28-5.28-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a10.9 10.9 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.71 5.39-5.29 5.68.42.36.79 1.06.79 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z" /></svg>
+          GitHub Repository
+        </a>
+      </footer>
     </aside>
   );
 }
 
-function RangeEditor({ range, onChange, frequencyUnit, onFrequencyUnitChange }: { range: ChartRange; onChange: (range: ChartRange) => void; frequencyUnit: FrequencyUnit; onFrequencyUnitChange: (unit: FrequencyUnit) => void }) {
+function RangeEditor({ range, onChange, frequencyUnit, onFrequencyUnitChange, showResonanceGuide, onShowResonanceGuideChange }: { range: ChartRange; onChange: (range: ChartRange) => void; frequencyUnit: FrequencyUnit; onFrequencyUnitChange: (unit: FrequencyUnit) => void; showResonanceGuide: boolean; onShowResonanceGuideChange: (show: boolean) => void }) {
   const fields: { rangeKey: keyof ChartRange; label: string; unit: string }[] = [
-    { rangeKey: "fMin", label: "X MIN", unit: frequencyUnit === "hz" ? "Hz" : "rad/s" }, { rangeKey: "fMax", label: "X MAX", unit: frequencyUnit === "hz" ? "Hz" : "rad/s" },
-    { rangeKey: "zMin", label: "Y MIN", unit: "Ω" }, { rangeKey: "zMax", label: "Y MAX", unit: "Ω" },
+    { rangeKey: "fMin", label: "X Min", unit: frequencyUnit === "hz" ? "Hz" : "rad/s" }, { rangeKey: "fMax", label: "X Max", unit: frequencyUnit === "hz" ? "Hz" : "rad/s" },
+    { rangeKey: "zMin", label: "Y Min", unit: "Ω" }, { rangeKey: "zMax", label: "Y Max", unit: "Ω" },
   ];
   return <details className="settings-section">
     <summary><span>Settings</span><i /></summary>
     <div className="settings-content">
-      <div className="setting-row"><span>FREQUENCY UNIT</span><div className="unit-toggle"><button className={frequencyUnit === "hz" ? "active" : ""} onClick={() => onFrequencyUnitChange("hz")}>Hz</button><button className={frequencyUnit === "rad" ? "active" : ""} onClick={() => onFrequencyUnitChange("rad")}>rad/s</button></div></div>
-      <div className="section-title range-title"><span>Axis range</span><span>LOG SCALE</span></div>
+      <div className="setting-row"><span>Frequency Unit</span><div className="unit-toggle"><button className={frequencyUnit === "hz" ? "active" : ""} onClick={() => onFrequencyUnitChange("hz")}>Hz</button><button className={frequencyUnit === "rad" ? "active" : ""} onClick={() => onFrequencyUnitChange("rad")}>rad/s</button></div></div>
+      <div className="setting-row"><span>Resonance Guide</span><button className={`settings-switch ${showResonanceGuide ? "on" : ""}`} role="switch" aria-checked={showResonanceGuide} aria-label={`${showResonanceGuide ? "Disable" : "Enable"} Resonance Guide`} onClick={() => onShowResonanceGuideChange(!showResonanceGuide)}><span className="object-switch-track"><span className="object-switch-thumb" /></span></button></div>
       <div className="range-grid">{fields.map((field) => <RangeField key={field.rangeKey} {...field} range={range} onChange={onChange} frequencyUnit={frequencyUnit} />)}</div>
     </div>
   </details>;
@@ -116,7 +129,16 @@ function RangeField({ rangeKey, label, unit, range, onChange, frequencyUnit }: {
     if (!valid) { setInvalid(true); return; }
     setInvalid(false); onChange(next); setText(formatEngineering(value, unit));
   };
-  return <label className="range-field"><span>{label}</span><input className={invalid ? "invalid" : ""} value={text} onChange={(event) => setText(event.target.value)} onBlur={commit} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} /></label>;
+  const adjustDecade = (factor: number) => {
+    const next = { ...range, [rangeKey]: range[rangeKey] * factor };
+    if (next.fMin >= next.fMax || next.zMin >= next.zMax) {
+      setInvalid(true);
+      return;
+    }
+    setInvalid(false);
+    onChange(next);
+  };
+  return <div className="range-field"><label htmlFor={`range-${rangeKey}`}>{label}</label><span className="range-input-control"><input id={`range-${rangeKey}`} className={invalid ? "invalid" : ""} value={text} onChange={(event) => setText(event.target.value)} onBlur={commit} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} /><span className="range-stepper"><button type="button" aria-label={`Increase ${label} By One Decade`} title="Multiply By 10" onClick={() => adjustDecade(10)}>↑</button><button type="button" aria-label={`Decrease ${label} By One Decade`} title="Divide By 10" onClick={() => adjustDecade(0.1)}>↓</button></span></span></div>;
 }
 
 function QualityField({ object, value, onUpdate }: { object: CircuitObject; value: number; onUpdate: (object: CircuitObject) => void }) {
@@ -129,5 +151,5 @@ function QualityField({ object, value, onUpdate }: { object: CircuitObject; valu
     setInvalid(false);
     onUpdate(updateQualityFactor(object, parsed));
   };
-  return <label className="field"><span>Q <small>Quality factor · adjusts R</small></span><input className={invalid ? "invalid" : ""} value={text} onChange={(event) => setText(event.target.value)} onBlur={commit} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} /></label>;
+  return <label className="field"><span>Q <small>Quality Factor · Adjusts R</small></span><input className={invalid ? "invalid" : ""} value={text} onChange={(event) => setText(event.target.value)} onBlur={commit} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} /></label>;
 }

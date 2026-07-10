@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatEngineering, parseEngineering } from "./engineering";
-import { impedance, qualityFactor, updateQualityFactor } from "./model";
+import { impedance, qualityFactor, resonanceFrequency, updateFromDrag, updateQualityFactor, updateResonanceFromDrag, type CircuitObject } from "./model";
 
 describe("engineering values", () => {
   it("parses common prefixes", () => {
@@ -13,13 +13,62 @@ describe("engineering values", () => {
 
 describe("impedance", () => {
   it("calculates inductive reactance", () => {
-    expect(impedance({ id: "1", name: "L", type: "L", color: "", visible: true, l: 1e-3 }, 1000))
+    expect(impedance({ id: "1", name: "L", type: "L", topology: "series", color: "", visible: true, l: 1e-3 }, 1000))
       .toBeCloseTo(2 * Math.PI);
   });
   it("keeps series RLC quality factor synchronized through R", () => {
-    const rlc = { id: "2", name: "RLC", type: "RLC" as const, color: "", visible: true, r: 10, l: 1e-3, c: 1e-6 };
+    const rlc = { id: "2", name: "RLC", type: "RLC" as const, topology: "series" as const, color: "", visible: true, r: 10, l: 1e-3, c: 1e-6 };
     expect(qualityFactor(rlc)).toBeCloseTo(Math.sqrt(1000) / 10);
     expect(qualityFactor(updateQualityFactor(rlc, 10))).toBeCloseTo(10);
     expect(impedance(rlc, 1 / (2 * Math.PI * Math.sqrt(1e-9)))).toBeCloseTo(10);
+  });
+  it("drags the parameter that dominates each RLC frequency region", () => {
+    const rlc: CircuitObject = { id: "3", name: "RLC", type: "RLC", topology: "series", color: "", visible: true, r: 100, l: 1e-3, c: 1e-6 };
+    const lowFrequency = 10;
+    const resonance = 1 / (2 * Math.PI * Math.sqrt(rlc.l! * rlc.c!));
+    const highFrequency = 1e6;
+
+    const low = updateFromDrag(rlc, lowFrequency, impedance(rlc, lowFrequency) * 2);
+    expect(low.c).not.toBe(rlc.c);
+    expect(low.r).toBe(rlc.r);
+    expect(low.l).toBe(rlc.l);
+
+    const middle = updateFromDrag(rlc, resonance, 250);
+    expect(middle.r).toBeCloseTo(250);
+    expect(middle.l).toBe(rlc.l);
+    expect(middle.c).toBe(rlc.c);
+
+    const high = updateFromDrag(rlc, highFrequency, impedance(rlc, highFrequency) * 2);
+    expect(high.l).not.toBe(rlc.l);
+    expect(high.r).toBe(rlc.r);
+    expect(high.c).toBe(rlc.c);
+  });
+  it("keeps a resistance drag margin around resonance at extremely high Q", () => {
+    const rlc: CircuitObject = { id: "4", name: "RLC", type: "RLC", topology: "series", color: "", visible: true, r: 1e-15, l: 1e-3, c: 1e-6 };
+    const resonance = 1 / (2 * Math.PI * Math.sqrt(rlc.l! * rlc.c!));
+    const next = updateFromDrag(rlc, resonance * 1.05, 250);
+
+    expect(next.r).toBeGreaterThan(200);
+    expect(next.l).toBe(rlc.l);
+    expect(next.c).toBe(rlc.c);
+  });
+  it("moves resonance by adjusting inductance while preserving capacitance", () => {
+    const rlc: CircuitObject = { id: "5", name: "RLC", type: "RLC", topology: "series", color: "", visible: true, r: 100, l: 1e-3, c: 1e-6 };
+    const next = updateResonanceFromDrag(rlc, 10_000);
+
+    expect(resonanceFrequency(next)).toBeCloseTo(10_000);
+    expect(next.c).toBe(rlc.c);
+    expect(next.r).toBe(rlc.r);
+  });
+  it("calculates parallel RC, RL, and resonant LC impedance", () => {
+    const frequency = 1000;
+    const omega = 2 * Math.PI * frequency;
+    const rc: CircuitObject = { id: "6", name: "R|C", type: "RC", topology: "parallel", color: "", visible: true, r: 100, c: 1e-6 };
+    const rl: CircuitObject = { id: "7", name: "R|L", type: "RL", topology: "parallel", color: "", visible: true, r: 100, l: 1e-3 };
+    const lc: CircuitObject = { id: "8", name: "L|C", type: "LC", topology: "parallel", color: "", visible: true, l: 1e-3, c: 1e-6 };
+
+    expect(impedance(rc, frequency)).toBeCloseTo(1 / Math.hypot(1 / 100, omega * 1e-6));
+    expect(impedance(rl, frequency)).toBeCloseTo(1 / Math.hypot(1 / 100, 1 / (omega * 1e-3)));
+    expect(impedance(lc, resonanceFrequency(lc)!)).toBeGreaterThan(1e12);
   });
 });

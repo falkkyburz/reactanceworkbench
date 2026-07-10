@@ -1,6 +1,6 @@
 # Reactance Workbench
 
-An entirely client-side, interactive impedance chart for R, L, C, series RL, RC, LC, and RLC networks.
+An entirely client-side, interactive impedance chart for R, L, C, series RL, RC, LC, and RLC networks, plus parallel R|C, R|L, and L|C networks.
 
 ## Development
 
@@ -34,7 +34,8 @@ Before deployment, add a 1200×630 social preview image at `public/reactance-cha
 - Cursors start disabled. Use the A and B switches to independently enable either cursor, then click or drag it to measure frequency, angular frequency, and the equivalent R, L, and C at a chart coordinate.
 - Delete the selected object with Delete/Backspace, or use the × button.
 - Workspaces persist in local storage and can be imported/exported as JSON.
+- Reset restores the starter RLC curve, default chart range, and Hz axis mode.
 
-Combined objects currently represent series networks. LC curves are split at their zero-impedance resonance because zero cannot be represented on a logarithmic axis. For RLC, Q is synchronized using `Q = sqrt(L/C) / R`; editing Q adjusts R.
+RL, RC, LC, and RLC objects are series networks; R|C, R|L, and L|C use explicit parallel topology. Series LC curves are split at their zero-impedance resonance, while parallel L|C curves rise beyond the chart range at their infinite-impedance resonance. For series RLC, Q is synchronized using `Q = sqrt(L/C) / R`; editing Q adjusts R.
 
 RL, RC, LC, and RLC objects include a dotted straight-line asymptotic response. The guide follows the dominant ideal component and meets at the relevant corner or resonance intersections.
