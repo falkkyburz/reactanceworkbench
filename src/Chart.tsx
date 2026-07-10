@@ -4,7 +4,7 @@ import { impedance, resonanceFrequency, updateFromDrag, updateResonanceFromDrag,
 
 const WIDTH = 1200;
 const HEIGHT = 760;
-const MARGIN = { top: 28, right: 28, bottom: 62, left: 82 };
+const MARGIN = { top: 12, right: 28, bottom: 48, left: 82 };
 const PLOT_W = WIDTH - MARGIN.left - MARGIN.right;
 const PLOT_H = HEIGHT - MARGIN.top - MARGIN.bottom;
 const log = Math.log10;
@@ -110,7 +110,7 @@ export function Chart({ objects, selectedId, onSelect, onUpdate, range, frequenc
   const [cursorEnabled, setCursorEnabled] = useState<Record<CursorId, boolean>>({ A: false, B: false });
   const [activeCursor, setActiveCursor] = useState<CursorId>("A");
   const [draggingCursor, setDraggingCursor] = useState<CursorId | null>(null);
-  const [dragging, setDragging] = useState<string | null>(null);
+  const [dragging, setDragging] = useState<{ object: CircuitObject; frequency: number } | null>(null);
   const [draggingResonance, setDraggingResonance] = useState<string | null>(null);
   const frequencyFactor = frequencyUnit === "rad" ? 2 * Math.PI : 1;
   const majorF = useMemo(() => ticks(Math.ceil(log(range.fMin * frequencyFactor)), Math.floor(log(range.fMax * frequencyFactor))).map((value) => value / frequencyFactor), [range.fMin, range.fMax, frequencyFactor]);
@@ -126,7 +126,7 @@ export function Chart({ objects, selectedId, onSelect, onUpdate, range, frequenc
     }))) as Record<CursorId, Cursor>);
   }, [range]);
 
-  const point = (event: React.PointerEvent<SVGSVGElement>): Cursor => {
+  const point = (event: React.PointerEvent<SVGElement>): Cursor => {
     const rect = svgRef.current!.getBoundingClientRect();
     const x = clamp(((event.clientX - rect.left) / rect.width) * WIDTH, MARGIN.left, MARGIN.left + PLOT_W);
     const y = clamp(((event.clientY - rect.top) / rect.height) * HEIGHT, MARGIN.top, MARGIN.top + PLOT_H);
@@ -137,8 +137,7 @@ export function Chart({ objects, selectedId, onSelect, onUpdate, range, frequenc
     const next = point(event);
     if (draggingCursor) setCursors((current) => ({ ...current, [draggingCursor]: next }));
     if (dragging) {
-      const object = objects.find((candidate) => candidate.id === dragging);
-      if (object) onUpdate(updateFromDrag(object, next.f, next.z));
+      onUpdate(updateFromDrag(dragging.object, dragging.frequency, next.z));
     }
     if (draggingResonance) {
       const object = objects.find((candidate) => candidate.id === draggingResonance);
@@ -148,23 +147,29 @@ export function Chart({ objects, selectedId, onSelect, onUpdate, range, frequenc
 
   return (
     <div className="chart-shell">
-      <div className="cursor-selector" aria-label="Measurement cursor selection">
-        {(["A", "B"] as CursorId[]).map((id) => <div className={`cursor-control ${activeCursor === id ? "active" : ""}`} key={id}>
-          <button className="cursor-select" onClick={() => setActiveCursor(id)}><i className={`cursor-${id.toLowerCase()}`} />{id}</button>
-          <button
-            className={`cursor-toggle ${cursorEnabled[id] ? "on" : ""}`}
-            role="switch"
-            aria-label={`${cursorEnabled[id] ? "Disable" : "Enable"} cursor ${id}`}
-            aria-checked={cursorEnabled[id]}
-            title={`${cursorEnabled[id] ? "Disable" : "Enable"} cursor ${id}`}
-            onClick={() => setCursorEnabled((current) => ({ ...current, [id]: !current[id] }))}
-          ><span className="switch-track"><span className="switch-thumb" /></span></button>
-        </div>)}
+      <div className="cursor-toolbar">
+        <div className="cursor-selector" aria-label="Measurement cursor selection">
+          {(["A", "B"] as CursorId[]).map((id) => <div className={`cursor-control ${activeCursor === id ? "active" : ""}`} key={id}>
+            <button className="cursor-select" onClick={() => setActiveCursor(id)}><i className={`cursor-${id.toLowerCase()}`} />{id}</button>
+            <button
+              className={`cursor-toggle ${cursorEnabled[id] ? "on" : ""}`}
+              role="switch"
+              aria-label={`${cursorEnabled[id] ? "Disable" : "Enable"} cursor ${id}`}
+              aria-checked={cursorEnabled[id]}
+              title={`${cursorEnabled[id] ? "Disable" : "Enable"} cursor ${id}`}
+              onClick={() => setCursorEnabled((current) => ({ ...current, [id]: !current[id] }))}
+            ><span className="switch-track"><span className="switch-thumb" /></span></button>
+          </div>)}
+        </div>
+        <div className="cursor-readouts">
+          {(["A", "B"] as CursorId[]).map((id) => <CursorReadout key={id} id={id} cursor={cursors[id]} active={activeCursor === id} enabled={cursorEnabled[id]} frequencyUnit={frequencyUnit} onSelect={() => setActiveCursor(id)} />)}
+        </div>
       </div>
       <svg
         ref={svgRef}
         className="chart"
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        preserveAspectRatio="none"
         role="img"
         aria-label="Interactive reactance chart"
         onPointerMove={pointerMove}
@@ -194,14 +199,6 @@ export function Chart({ objects, selectedId, onSelect, onUpdate, range, frequenc
             return (
               <g key={object.id} className={`object-path ${selectedPath ? "selected" : ""}`}>
                 {idealPath && <path className="ideal-path" d={idealPath} stroke={object.color} />}
-                <path className="hit-path" d={pathFor(object, range)} onPointerDown={(event) => {
-                  event.stopPropagation();
-                  onSelect(object.id);
-                  setDragging(object.id);
-                  svgRef.current?.setPointerCapture(event.pointerId);
-                }} />
-                {selectedPath && <path className="selection-path" d={pathFor(object, range)} stroke={object.color} />}
-                <path className="visible-path" d={pathFor(object, range)} stroke={object.color} />
                 {showResonanceGuide && resonance && resonance >= range.fMin && resonance <= range.fMax && (
                   <g className="resonance" transform={`translate(${xFor(resonance, range)} 0)`} onPointerDown={(event) => {
                     event.stopPropagation();
@@ -213,6 +210,14 @@ export function Chart({ objects, selectedId, onSelect, onUpdate, range, frequenc
                     <line className="resonance-guide" y1={MARGIN.top} y2={MARGIN.top + PLOT_H} stroke={object.color} />
                   </g>
                 )}
+                <path className="hit-path" d={pathFor(object, range)} onPointerDown={(event) => {
+                  event.stopPropagation();
+                  onSelect(object.id);
+                  setDragging({ object: { ...object }, frequency: point(event).f });
+                  svgRef.current?.setPointerCapture(event.pointerId);
+                }} />
+                {selectedPath && <path className="selection-path" d={pathFor(object, range)} stroke={object.color} />}
+                <path className="visible-path" d={pathFor(object, range)} stroke={object.color} />
               </g>
             );
           })}
@@ -238,10 +243,7 @@ export function Chart({ objects, selectedId, onSelect, onUpdate, range, frequenc
         <text className="axis-title" x={MARGIN.left + PLOT_W / 2} y={HEIGHT - 10} textAnchor="middle">{frequencyUnit === "rad" ? "Angular Frequency · rad/s" : "Frequency · Hz"}</text>
         <text className="axis-title" transform={`translate(18 ${MARGIN.top + PLOT_H / 2}) rotate(-90)`} textAnchor="middle">Impedance Magnitude</text>
       </svg>
-      <div className="cursor-readouts">
-        {(["A", "B"] as CursorId[]).map((id) => <CursorReadout key={id} id={id} cursor={cursors[id]} active={activeCursor === id} enabled={cursorEnabled[id]} frequencyUnit={frequencyUnit} onSelect={() => setActiveCursor(id)} />)}
-      </div>
-      <p className="chart-tip">Click To Place The Active Cursor · Drag A Cursor Or Curve To Tune It</p>
+      <p className="chart-tip">Click to place the active cursor · Drag a cursor or curve to tune it</p>
     </div>
   );
 }
