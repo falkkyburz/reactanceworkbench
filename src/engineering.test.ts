@@ -52,12 +52,12 @@ describe("impedance", () => {
     expect(next.l).toBe(rlc.l);
     expect(next.c).toBe(rlc.c);
   });
-  it("moves resonance by adjusting inductance while preserving capacitance", () => {
+  it("moves resonance while preserving curve shape and resistance", () => {
     const rlc: CircuitObject = { id: "5", name: "RLC", type: "RLC", topology: "series", color: "", visible: true, r: 100, l: 1e-3, c: 1e-6 };
     const next = updateResonanceFromDrag(rlc, 10_000);
 
     expect(resonanceFrequency(next)).toBeCloseTo(10_000);
-    expect(next.c).toBe(rlc.c);
+    expect(next.l! / next.c!).toBeCloseTo(rlc.l! / rlc.c!);
     expect(next.r).toBe(rlc.r);
   });
   it("calculates parallel RC, RL, and resonant LC impedance", () => {

@@ -87,8 +87,10 @@ export function resonanceFrequency(object: CircuitObject): number | null {
 }
 
 export function updateResonanceFromDrag(object: CircuitObject, frequencyHz: number): CircuitObject {
-  if ((object.type !== "LC" && object.type !== "RLC") || !object.c || frequencyHz <= 0) return object;
-  return { ...object, l: 1 / ((2 * Math.PI * frequencyHz) ** 2 * object.c) };
+  if ((object.type !== "LC" && object.type !== "RLC") || !object.l || !object.c || frequencyHz <= 0) return object;
+  const currentFrequency = 1 / (2 * Math.PI * Math.sqrt(object.l * object.c));
+  const scale = currentFrequency / frequencyHz;
+  return { ...object, l: object.l * scale, c: object.c * scale };
 }
 
 export function qualityFactor(object: CircuitObject): number | null {

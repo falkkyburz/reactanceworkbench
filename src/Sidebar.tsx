@@ -57,6 +57,7 @@ export function Sidebar(props: Props) {
       <header className="brand">
         <div><h1>Reactance Workbench</h1></div>
       </header>
+      <div className="sidebar-content">
       <section className="add-section">
         <div className="section-title"><span>Add Object</span><span>{props.objects.length} Active</span></div>
         <div className="add-grid">
@@ -67,7 +68,7 @@ export function Sidebar(props: Props) {
       <section className="objects-section">
         <div className="section-title"><span>Objects</span>{props.objects.length > 0 && <button className="text-button" onClick={props.onClear}>Clear</button>}</div>
         <div className="object-list">
-          {props.objects.length === 0 && <div className="empty-state"><div>＋</div><p>No Circuit Objects Yet</p><span>Add One Above To Begin Plotting.</span></div>}
+          {props.objects.length === 0 && <div className="empty-state"><div>＋</div><p>No Circuit Objects Yet</p></div>}
           {props.objects.map((object) => (
             <div key={object.id} role="button" tabIndex={0} className={`object-row ${props.selectedId === object.id ? "active" : ""}`} onClick={() => props.onSelect(object.id)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); props.onSelect(object.id); } }}>
               <i style={{ background: object.color }} />
@@ -89,6 +90,7 @@ export function Sidebar(props: Props) {
           <label className="color-field"><span>Curve Color</span><input type="color" value={selected.color} onChange={(e) => props.onUpdate({ ...selected, color: e.target.value })} /></label>
         </section>
       )}
+      </div>
       <footer className="sidebar-footer">
         <button onClick={props.onImport}>Import Json</button><button onClick={props.onExport}>Export Json</button><button onClick={props.onReset}>Reset</button>
         <a className="repo-link" href="https://github.com/falkkyburz/reactanceworkbench" target="_blank" rel="noreferrer" aria-label="Reactance Workbench on GitHub">

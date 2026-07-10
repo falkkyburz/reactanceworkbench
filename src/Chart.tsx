@@ -106,7 +106,6 @@ function idealPathFor(object: CircuitObject, range: ChartRange): string {
 
 export function Chart({ objects, selectedId, onSelect, onUpdate, range, frequencyUnit, showResonanceGuide }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
-  const [hover, setHover] = useState<Cursor | null>(null);
   const [cursors, setCursors] = useState<Record<CursorId, Cursor>>({ A: cursorAt(1e3, 1e3, range), B: cursorAt(1e6, 100, range) });
   const [cursorEnabled, setCursorEnabled] = useState<Record<CursorId, boolean>>({ A: false, B: false });
   const [activeCursor, setActiveCursor] = useState<CursorId>("A");
@@ -136,7 +135,6 @@ export function Chart({ objects, selectedId, onSelect, onUpdate, range, frequenc
 
   const pointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
     const next = point(event);
-    setHover(next);
     if (draggingCursor) setCursors((current) => ({ ...current, [draggingCursor]: next }));
     if (dragging) {
       const object = objects.find((candidate) => candidate.id === dragging);
@@ -151,7 +149,6 @@ export function Chart({ objects, selectedId, onSelect, onUpdate, range, frequenc
   return (
     <div className="chart-shell">
       <div className="cursor-selector" aria-label="Measurement cursor selection">
-        <span>Cursor</span>
         {(["A", "B"] as CursorId[]).map((id) => <div className={`cursor-control ${activeCursor === id ? "active" : ""}`} key={id}>
           <button className="cursor-select" onClick={() => setActiveCursor(id)}><i className={`cursor-${id.toLowerCase()}`} />{id}</button>
           <button
@@ -171,7 +168,6 @@ export function Chart({ objects, selectedId, onSelect, onUpdate, range, frequenc
         role="img"
         aria-label="Interactive reactance chart"
         onPointerMove={pointerMove}
-        onPointerLeave={() => { if (!dragging && !draggingCursor && !draggingResonance) setHover(null); }}
         onPointerDown={(event) => {
           if (!cursorEnabled[activeCursor]) return;
           const next = point(event);
@@ -220,12 +216,6 @@ export function Chart({ objects, selectedId, onSelect, onUpdate, range, frequenc
               </g>
             );
           })}
-          {hover && (
-            <g className="crosshair" pointerEvents="none">
-              <line x1={hover.x} x2={hover.x} y1={MARGIN.top} y2={MARGIN.top + PLOT_H} />
-              <line x1={MARGIN.left} x2={MARGIN.left + PLOT_W} y1={hover.y} y2={hover.y} />
-            </g>
-          )}
           {(["A", "B"] as CursorId[]).map((id) => {
             const measurement = cursors[id];
             if (!cursorEnabled[id]) return null;
@@ -249,23 +239,22 @@ export function Chart({ objects, selectedId, onSelect, onUpdate, range, frequenc
         <text className="axis-title" transform={`translate(18 ${MARGIN.top + PLOT_H / 2}) rotate(-90)`} textAnchor="middle">Impedance Magnitude</text>
       </svg>
       <div className="cursor-readouts">
-        {(["A", "B"] as CursorId[]).map((id) => <CursorReadout key={id} id={id} cursor={cursors[id]} active={activeCursor === id} enabled={cursorEnabled[id]} onSelect={() => setActiveCursor(id)} />)}
+        {(["A", "B"] as CursorId[]).map((id) => <CursorReadout key={id} id={id} cursor={cursors[id]} active={activeCursor === id} enabled={cursorEnabled[id]} frequencyUnit={frequencyUnit} onSelect={() => setActiveCursor(id)} />)}
       </div>
       <p className="chart-tip">Click To Place The Active Cursor · Drag A Cursor Or Curve To Tune It</p>
     </div>
   );
 }
 
-function CursorReadout({ id, cursor, active, enabled, onSelect }: { id: CursorId; cursor: Cursor; active: boolean; enabled: boolean; onSelect: () => void }) {
+function CursorReadout({ id, cursor, active, enabled, frequencyUnit, onSelect }: { id: CursorId; cursor: Cursor; active: boolean; enabled: boolean; frequencyUnit: FrequencyUnit; onSelect: () => void }) {
   const omega = 2 * Math.PI * cursor.f;
   return <button className={`cursor-readout cursor-${id.toLowerCase()} ${active ? "active" : ""} ${enabled ? "" : "disabled"}`} onClick={onSelect}>
     <b>{id}</b>
     {enabled ? <>
-      <span><small>f</small><strong>{formatEngineering(cursor.f, "Hz")}</strong></span>
-      <span><small>ω</small><strong>{formatEngineering(omega, "rad/s")}</strong></span>
-      <span><small>R</small><strong>{formatEngineering(cursor.z, "Ω")}</strong></span>
-      <span><small>L</small><strong>{formatEngineering(cursor.z / omega, "H")}</strong></span>
-      <span><small>C</small><strong>{formatEngineering(1 / (omega * cursor.z), "F")}</strong></span>
-    </> : <span className="cursor-off"><small>Cursor</small><strong>Off</strong></span>}
+      <span><small>{frequencyUnit === "hz" ? "f =" : "ω ="}</small><strong>{frequencyUnit === "hz" ? formatEngineering(cursor.f, "Hz") : formatEngineering(omega, "rad/s")}</strong></span>
+      <span><small>R =</small><strong>{formatEngineering(cursor.z, "Ω")}</strong></span>
+      <span><small>L =</small><strong>{formatEngineering(cursor.z / omega, "H")}</strong></span>
+      <span><small>C =</small><strong>{formatEngineering(1 / (omega * cursor.z), "F")}</strong></span>
+    </> : <span className="cursor-off"><small>Cursor =</small><strong>Off</strong></span>}
   </button>;
 }
