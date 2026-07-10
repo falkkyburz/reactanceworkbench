@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { formatEngineering, parseEngineering, UNITS } from "./engineering";
-import { circuitLabel, PARAMS, qualityFactor, resonanceFrequency, updateQualityFactor, type ChartRange, type CircuitObject, type FrequencyUnit, type ObjectType, type ParameterKey, type Topology } from "./model";
+import { circuitLabel, createCircuitNode, PARAMS, qualityFactor, resonanceFrequency, updateQualityFactor, type ChartRange, type CircuitNode, type CircuitObject, type ComponentType, type FrequencyUnit, type ObjectType, type ParameterKey, type Topology } from "./model";
 
 const ADD_OPTIONS: { type: ObjectType; topology: Topology }[] = [
   ...(["R", "L", "C", "RL", "RC", "LC", "RLC"] as ObjectType[]).map((type) => ({ type, topology: "series" as const })),
   { type: "RC", topology: "parallel" },
   { type: "RL", topology: "parallel" },
   { type: "LC", topology: "parallel" },
+  { type: "custom", topology: "series" },
 ];
 
 type Props = {
@@ -72,7 +73,7 @@ export function Sidebar(props: Props) {
           {props.objects.map((object) => (
             <div key={object.id} role="button" tabIndex={0} className={`object-row ${props.selectedId === object.id ? "active" : ""}`} onClick={() => props.onSelect(object.id)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); props.onSelect(object.id); } }}>
               <i style={{ background: object.color }} />
-              <span className="object-type">{circuitLabel(object.type, object.topology)}</span>
+              <span className="object-type" aria-label={object.type === "custom" ? "Custom circuit" : undefined}>{object.type === "custom" ? "" : circuitLabel(object.type, object.topology)}</span>
               <span className="object-info"><strong>{object.name}</strong><small>{PARAMS[object.type].map((p) => formatEngineering(object[p]!, UNITS[p], 3)).join(" · ")}</small></span>
               <button className={`object-toggle ${object.visible ? "on" : ""}`} role="switch" aria-checked={object.visible} aria-label={`${object.visible ? "Disable" : "Enable"} ${object.name}`} title={`${object.visible ? "Disable" : "Enable"} ${object.name}`} onClick={(event) => { event.stopPropagation(); props.onUpdate({ ...object, visible: !object.visible }); }}><span className="object-switch-track"><span className="object-switch-thumb" /></span></button>
               <button className="delete" aria-label={`Delete ${object.name}`} title={`Delete ${object.name}`} onClick={(event) => { event.stopPropagation(); props.onDelete(object.id); }}>×</button>
@@ -85,6 +86,7 @@ export function Sidebar(props: Props) {
           <div className="section-title"><span>Edit Selection</span><span className="selection-type" style={{ color: selected.color }}>{circuitLabel(selected.type, selected.topology)}</span></div>
           <label className="field"><span>Name</span><input value={selected.name} onChange={(e) => props.onUpdate({ ...selected, name: e.target.value })} /></label>
           {PARAMS[selected.type].map((parameter) => <ParameterField key={`${selected.id}-${parameter}`} object={selected} parameter={parameter} onUpdate={props.onUpdate} />)}
+          {selected.type === "custom" && selected.circuit && <CircuitTreeEditor object={selected} onUpdate={props.onUpdate} />}
           {q !== null && <QualityField object={selected} value={q} onUpdate={props.onUpdate} />}
           {resonance && <label className="field resonance-field"><span>Resonance</span><input readOnly aria-readonly="true" aria-label={`Resonance In ${props.frequencyUnit === "hz" ? "Hz" : "Radians Per Second"}`} value={props.frequencyUnit === "hz" ? formatEngineering(resonance, "Hz") : formatEngineering(2 * Math.PI * resonance, "rad/s")} /></label>}
           <label className="color-field"><span>Curve Color</span><input type="color" value={selected.color} onChange={(e) => props.onUpdate({ ...selected, color: e.target.value })} /></label>
@@ -100,6 +102,76 @@ export function Sidebar(props: Props) {
       </footer>
     </aside>
   );
+}
+
+function updateNode(root: CircuitNode, id: string, update: (node: CircuitNode) => CircuitNode): CircuitNode {
+  if (root.id === id) return update(root);
+  return root.kind === "group" ? { ...root, children: root.children.map((child) => updateNode(child, id, update)) } : root;
+}
+
+function removeNode(root: CircuitNode, id: string): CircuitNode {
+  if (root.kind !== "group") return root;
+  const containsTarget = root.children.some((child) => child.id === id);
+  if (containsTarget) return root.children.length > 1 ? { ...root, children: root.children.filter((child) => child.id !== id) } : root;
+  return { ...root, children: root.children.map((child) => removeNode(child, id)) };
+}
+
+function moveNode(root: CircuitNode, id: string, direction: -1 | 1): CircuitNode {
+  if (root.kind !== "group") return root;
+  const index = root.children.findIndex((child) => child.id === id);
+  if (index >= 0) {
+    const target = index + direction;
+    if (target < 0 || target >= root.children.length) return root;
+    const children = [...root.children];
+    [children[index], children[target]] = [children[target], children[index]];
+    return { ...root, children };
+  }
+  return { ...root, children: root.children.map((child) => moveNode(child, id, direction)) };
+}
+
+function CircuitTreeEditor({ object, onUpdate }: { object: CircuitObject; onUpdate: (object: CircuitObject) => void }) {
+  const circuit = object.circuit!;
+  const change = (next: CircuitNode) => onUpdate({ ...object, circuit: next });
+  return <div className="circuit-editor">
+    <div className="circuit-editor-title"><span>Circuit structure</span><small>Nested two-terminal groups</small></div>
+    <CircuitNodeEditor node={circuit} root onChange={(id, fn) => change(updateNode(circuit, id, fn))} onRemove={(id) => change(removeNode(circuit, id))} onMove={(id, direction) => change(moveNode(circuit, id, direction))} />
+    <p className="circuit-note">Custom curves can be selected, but are not draggable.</p>
+  </div>;
+}
+
+function CircuitNodeEditor({ node, root = false, canMoveUp = false, canMoveDown = false, onChange, onRemove, onMove }: { node: CircuitNode; root?: boolean; canMoveUp?: boolean; canMoveDown?: boolean; onChange: (id: string, update: (node: CircuitNode) => CircuitNode) => void; onRemove: (id: string) => void; onMove: (id: string, direction: -1 | 1) => void }) {
+  if (node.kind === "component") return <ComponentNodeEditor node={node} canMoveUp={canMoveUp} canMoveDown={canMoveDown} onChange={onChange} onRemove={onRemove} onMove={onMove} />;
+  const addComponent = (component: ComponentType) => onChange(node.id, (current) => current.kind === "group" ? { ...current, children: [...current.children, createCircuitNode(component)] } : current);
+  const addGroup = () => onChange(node.id, (current) => current.kind === "group" ? { ...current, children: [...current.children, { id: crypto.randomUUID(), kind: "group", topology: current.topology === "series" ? "parallel" : "series", children: [createCircuitNode("R")] }] } : current);
+  return <div className="circuit-group">
+    <div className="circuit-node-row">
+      <select aria-label="Group topology" value={node.topology} onChange={(event) => onChange(node.id, (current) => current.kind === "group" ? { ...current, topology: event.target.value as Topology } : current)}><option value="series">Series</option><option value="parallel">Parallel</option></select>
+      {!root && <TreeControls label="group" canMoveUp={canMoveUp} canMoveDown={canMoveDown} onMove={(direction) => onMove(node.id, direction)} onDelete={() => onRemove(node.id)} />}
+    </div>
+    <div className="circuit-children">{node.children.map((child, index) => <CircuitNodeEditor key={child.id} node={child} canMoveUp={index > 0} canMoveDown={index < node.children.length - 1} onChange={onChange} onRemove={onRemove} onMove={onMove} />)}</div>
+    <div className="circuit-add"><button onClick={() => addComponent("R")}>+ R</button><button onClick={() => addComponent("L")}>+ L</button><button onClick={() => addComponent("C")}>+ C</button><button onClick={addGroup}>+ Group</button></div>
+  </div>;
+}
+
+function ComponentNodeEditor({ node, canMoveUp, canMoveDown, onChange, onRemove, onMove }: { node: Extract<CircuitNode, { kind: "component" }>; canMoveUp: boolean; canMoveDown: boolean; onChange: (id: string, update: (node: CircuitNode) => CircuitNode) => void; onRemove: (id: string) => void; onMove: (id: string, direction: -1 | 1) => void }) {
+  const unit = UNITS[node.component.toLowerCase() as ParameterKey];
+  const [text, setText] = useState(formatEngineering(node.value, unit));
+  const [invalid, setInvalid] = useState(false);
+  useEffect(() => setText(formatEngineering(node.value, unit)), [node.value, unit]);
+  const commit = () => { const value = parseEngineering(text); if (value === null) { setInvalid(true); return; } setInvalid(false); onChange(node.id, (current) => current.kind === "component" ? { ...current, value } : current); };
+  return <div className="circuit-node-row component-node">
+    <select aria-label="Component type" value={node.component} onChange={(event) => onChange(node.id, (current) => current.kind === "component" ? { ...current, component: event.target.value as ComponentType } : current)}><option>R</option><option>L</option><option>C</option></select>
+    <input className={invalid ? "invalid" : ""} aria-label={`${node.component} value`} value={text} onChange={(event) => setText(event.target.value)} onBlur={commit} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+    <TreeControls label="component" canMoveUp={canMoveUp} canMoveDown={canMoveDown} onMove={(direction) => onMove(node.id, direction)} onDelete={() => onRemove(node.id)} />
+  </div>;
+}
+
+function TreeControls({ label, canMoveUp, canMoveDown, onMove, onDelete }: { label: string; canMoveUp: boolean; canMoveDown: boolean; onMove: (direction: -1 | 1) => void; onDelete: () => void }) {
+  return <span className="tree-controls">
+    <button disabled={!canMoveUp} aria-label={`Move ${label} up`} title="Move up" onClick={() => onMove(-1)}>↑</button>
+    <button disabled={!canMoveDown} aria-label={`Move ${label} down`} title="Move down" onClick={() => onMove(1)}>↓</button>
+    <button className="tree-delete" aria-label={`Delete ${label}`} title={`Delete ${label}`} onClick={onDelete}>×</button>
+  </span>;
 }
 
 function RangeEditor({ range, onChange, frequencyUnit, onFrequencyUnitChange, showResonanceGuide, onShowResonanceGuideChange }: { range: ChartRange; onChange: (range: ChartRange) => void; frequencyUnit: FrequencyUnit; onFrequencyUnitChange: (unit: FrequencyUnit) => void; showResonanceGuide: boolean; onShowResonanceGuideChange: (show: boolean) => void }) {

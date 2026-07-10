@@ -71,4 +71,19 @@ describe("impedance", () => {
     expect(impedance(rl, frequency)).toBeCloseTo(1 / Math.hypot(1 / 100, 1 / (omega * 1e-3)));
     expect(impedance(lc, resonanceFrequency(lc)!)).toBeGreaterThan(1e12);
   });
+  it("evaluates nested custom series and parallel groups", () => {
+    const custom: CircuitObject = {
+      id: "custom", name: "Custom", type: "custom", topology: "series", color: "", visible: true,
+      circuit: { id: "root", kind: "group", topology: "series", children: [
+        { id: "r", kind: "component", component: "R", value: 100 },
+        { id: "tank", kind: "group", topology: "parallel", children: [
+          { id: "l", kind: "component", component: "L", value: 1e-3 },
+          { id: "c", kind: "component", component: "C", value: 1e-6 },
+        ] },
+      ] },
+    };
+    const resonance = 1 / (2 * Math.PI * Math.sqrt(1e-9));
+    expect(impedance(custom, resonance)).toBeGreaterThan(1e12);
+    expect(impedance(custom, 1000)).toBeGreaterThan(100);
+  });
 });

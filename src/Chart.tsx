@@ -66,6 +66,7 @@ function pathFor(object: CircuitObject, range: ChartRange): string {
 }
 
 function idealImpedance(object: CircuitObject, frequencyHz: number): number | null {
+  if (object.type === "custom") return null;
   const omega = 2 * Math.PI * frequencyHz;
   const r = object.r ?? 0;
   const xl = omega * (object.l ?? 0);
@@ -213,8 +214,10 @@ export function Chart({ objects, selectedId, onSelect, onUpdate, range, frequenc
                 <path className="hit-path" d={pathFor(object, range)} onPointerDown={(event) => {
                   event.stopPropagation();
                   onSelect(object.id);
-                  setDragging({ object: { ...object }, frequency: point(event).f });
-                  svgRef.current?.setPointerCapture(event.pointerId);
+                  if (object.type !== "custom") {
+                    setDragging({ object: { ...object }, frequency: point(event).f });
+                    svgRef.current?.setPointerCapture(event.pointerId);
+                  }
                 }} />
                 {selectedPath && <path className="selection-path" d={pathFor(object, range)} stroke={object.color} />}
                 <path className="visible-path" d={pathFor(object, range)} stroke={object.color} />

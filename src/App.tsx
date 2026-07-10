@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Chart } from "./Chart";
 import { Sidebar } from "./Sidebar";
-import { createObject, PARAMS, TYPE_COLORS, type ChartRange, type CircuitObject, type FrequencyUnit, type ObjectType, type Topology } from "./model";
+import { createCustomObject, createObject, PARAMS, TYPE_COLORS, type ChartRange, type CircuitNode, type CircuitObject, type FrequencyUnit, type ObjectType, type Topology } from "./model";
 
 const STORAGE_KEY = "reactance-workbench-v1";
 
@@ -34,8 +34,17 @@ function validImport(value: unknown): value is CircuitObject[] {
     if (!item || typeof item !== "object") return false;
     const object = item as CircuitObject;
     if (!PARAMS[object.type] || typeof object.id !== "string" || typeof object.name !== "string") return false;
+    if (object.type === "custom") return validCircuitNode(object.circuit);
     return PARAMS[object.type].every((parameter) => typeof object[parameter] === "number" && object[parameter]! > 0);
   });
+}
+
+function validCircuitNode(value: unknown): value is CircuitNode {
+  if (!value || typeof value !== "object") return false;
+  const node = value as CircuitNode;
+  if (typeof node.id !== "string") return false;
+  if (node.kind === "component") return ["R", "L", "C"].includes(node.component) && typeof node.value === "number" && node.value > 0;
+  return node.kind === "group" && (node.topology === "series" || node.topology === "parallel") && Array.isArray(node.children) && node.children.length > 0 && node.children.every(validCircuitNode);
 }
 
 export default function App() {
@@ -60,7 +69,7 @@ export default function App() {
 
   const addObject = (type: ObjectType, topology: Topology) => {
     const count = objects.filter((object) => object.type === type && object.topology === topology).length + 1;
-    const object = createObject(type, count, topology);
+    const object = type === "custom" ? createCustomObject(count) : createObject(type, count, topology);
     setObjects((current) => [...current, object]);
     setSelectedId(object.id);
   };

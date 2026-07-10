@@ -1,8 +1,12 @@
-export type ObjectType = "R" | "L" | "C" | "RL" | "RC" | "LC" | "RLC";
+export type ObjectType = "R" | "L" | "C" | "RL" | "RC" | "LC" | "RLC" | "custom";
 export type ParameterKey = "r" | "l" | "c";
 export type ChartRange = { fMin: number; fMax: number; zMin: number; zMax: number };
 export type FrequencyUnit = "hz" | "rad";
 export type Topology = "series" | "parallel";
+export type ComponentType = "R" | "L" | "C";
+export type CircuitNode =
+  | { id: string; kind: "component"; component: ComponentType; value: number }
+  | { id: string; kind: "group"; topology: Topology; children: CircuitNode[] };
 
 export type CircuitObject = {
   id: string;
@@ -14,6 +18,7 @@ export type CircuitObject = {
   r?: number;
   l?: number;
   c?: number;
+  circuit?: CircuitNode;
 };
 
 export const TYPE_COLORS: Record<ObjectType, string> = {
@@ -24,6 +29,7 @@ export const TYPE_COLORS: Record<ObjectType, string> = {
   RC: "#ff7898",
   LC: "#34c9d0",
   RLC: "#ff6bd6",
+  custom: "#e88bff",
 };
 
 export const PARAMS: Record<ObjectType, ParameterKey[]> = {
@@ -34,13 +40,27 @@ export const PARAMS: Record<ObjectType, ParameterKey[]> = {
   RC: ["r", "c"],
   LC: ["l", "c"],
   RLC: ["r", "l", "c"],
+  custom: [],
 };
 
 const DEFAULTS: Record<ParameterKey, number> = { r: 100, l: 1e-3, c: 1e-6 };
 const RESONANCE_DRAG_MARGIN = 0.1;
 
 export function circuitLabel(type: ObjectType, topology: Topology): string {
+  if (type === "custom") return "Custom";
   return topology === "parallel" ? type.split("").join("|") : type;
+}
+
+export function createCircuitNode(component: ComponentType = "R"): CircuitNode {
+  return { id: crypto.randomUUID(), kind: "component", component, value: DEFAULTS[component.toLowerCase() as ParameterKey] };
+}
+
+export function createCustomObject(index: number): CircuitObject {
+  return {
+    id: crypto.randomUUID(), name: index === 1 ? "Custom" : `Custom${index}`,
+    type: "custom", topology: "series", color: TYPE_COLORS.custom, visible: true,
+    circuit: { id: crypto.randomUUID(), kind: "group", topology: "series", children: [createCircuitNode("R"), createCircuitNode("L")] },
+  };
 }
 
 export function createObject(type: ObjectType, index: number, topology: Topology = "series"): CircuitObject {
@@ -59,6 +79,11 @@ export function createObject(type: ObjectType, index: number, topology: Topology
 
 export function impedance(object: CircuitObject, frequencyHz: number): number {
   const omega = 2 * Math.PI * frequencyHz;
+  if (object.type === "custom") {
+    if (!object.circuit) return Number.NaN;
+    const z = nodeImpedance(object.circuit, omega);
+    return Math.hypot(z.re, z.im);
+  }
   const r = object.r ?? 0;
   const xl = omega * (object.l ?? 0);
   const xc = object.c ? 1 / (omega * object.c) : 0;
@@ -79,6 +104,23 @@ export function impedance(object: CircuitObject, frequencyHz: number): number {
     case "LC": return Math.abs(xl - xc);
     case "RLC": return Math.hypot(r, xl - xc);
   }
+}
+
+type Complex = { re: number; im: number };
+const addComplex = (a: Complex, b: Complex): Complex => ({ re: a.re + b.re, im: a.im + b.im });
+function reciprocal(z: Complex): Complex {
+  const denominator = z.re ** 2 + z.im ** 2;
+  return denominator === 0 ? { re: Number.POSITIVE_INFINITY, im: 0 } : { re: z.re / denominator, im: -z.im / denominator };
+}
+function nodeImpedance(node: CircuitNode, omega: number): Complex {
+  if (node.kind === "component") {
+    if (node.component === "R") return { re: node.value, im: 0 };
+    if (node.component === "L") return { re: 0, im: omega * node.value };
+    return { re: 0, im: -1 / (omega * node.value) };
+  }
+  if (node.children.length === 0) return { re: Number.NaN, im: Number.NaN };
+  if (node.topology === "series") return node.children.map((child) => nodeImpedance(child, omega)).reduce(addComplex, { re: 0, im: 0 });
+  return reciprocal(node.children.map((child) => reciprocal(nodeImpedance(child, omega))).reduce(addComplex, { re: 0, im: 0 }));
 }
 
 export function resonanceFrequency(object: CircuitObject): number | null {
