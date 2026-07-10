@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0d1311" />
+    <meta name="description" content="Free interactive reactance and impedance chart for plotting R, L, C, RL, RC, LC and RLC circuits across frequency. Measure resistance, inductance, capacitance, resonance and Q entirely in your browser." />
+    <meta name="keywords" content="reactance chart, impedance chart, RLC calculator, reactance calculator, inductive reactance, capacitive reactance, resonance frequency, electrical engineering tool" />
+    <meta name="robots" content="index, follow" />
+    <meta name="application-name" content="Reactance Workbench" />
+    <meta name="author" content="Reactance Workbench" />
+    <link id="canonical-url" rel="canonical" />
+    <script>document.getElementById("canonical-url").href = location.origin + location.pathname.replace(/index\.html$/, "");</script>
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Reactance Workbench" />
+    <meta property="og:title" content="Interactive Reactance & RLC Impedance Chart" />
+    <meta property="og:description" content="Plot and measure R, L, C and combined series circuits on an interactive log–log impedance chart." />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Interactive Reactance & RLC Impedance Chart" />
+    <meta name="twitter:description" content="Plot and measure resistance, inductance, capacitance, resonance and Q in your browser." />
+    <title>Interactive Reactance & RLC Impedance Chart | Reactance Workbench</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Reactance Workbench",
+        "applicationCategory": "EducationalApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript",
+        "description": "An interactive reactance and impedance chart for resistance, inductance, capacitance and series RLC circuits.",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "featureList": [
+          "Interactive logarithmic impedance chart",
+          "R, L, C, RL, RC, LC and RLC circuit curves",
+          "Frequency measurement in hertz and radians per second",
+          "Resistance, inductance, capacitance, resonance and quality factor measurements"
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>
+      <main>
+        <h1>Interactive Reactance and RLC Impedance Chart</h1>
+        <p>Reactance Workbench plots resistance, inductance, capacitance, RL, RC, LC and RLC series circuits across frequency. JavaScript is required to use the interactive chart and measurement cursors.</p>
+      </main>
+    </noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
