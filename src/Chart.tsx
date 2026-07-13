@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatEngineering } from "./engineering";
-import { impedance, resonanceFrequency, updateFromDrag, updateResonanceFromDrag, type ChartRange, type CircuitObject, type FrequencyUnit } from "./model";
+import { impedance, phaseDegrees, resonanceFrequency, updateFromDrag, updateResonanceFromDrag, type ChartRange, type CircuitObject, type FrequencyUnit } from "./model";
 
 const WIDTH = 1200;
 const HEIGHT = 760;
-const MARGIN = { top: 12, right: 28, bottom: 48, left: 82 };
+const MARGIN = { top: 12, right: 82, bottom: 58, left: 82 };
 const PLOT_W = WIDTH - MARGIN.left - MARGIN.right;
 const PLOT_H = HEIGHT - MARGIN.top - MARGIN.bottom;
 const log = Math.log10;
@@ -12,6 +12,7 @@ const xFor = (f: number, range: ChartRange) => MARGIN.left + ((log(f) - log(rang
 const yFor = (z: number, range: ChartRange) => MARGIN.top + (1 - (log(z) - log(range.zMin)) / (log(range.zMax) - log(range.zMin))) * PLOT_H;
 const fFor = (x: number, range: ChartRange) => 10 ** (log(range.fMin) + ((x - MARGIN.left) / PLOT_W) * (log(range.fMax) - log(range.fMin)));
 const zFor = (y: number, range: ChartRange) => 10 ** (log(range.zMax) - ((y - MARGIN.top) / PLOT_H) * (log(range.zMax) - log(range.zMin)));
+const yForPhase = (phase: number) => MARGIN.top + ((180 - phase) / 360) * PLOT_H;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
 type Props = {
@@ -22,6 +23,7 @@ type Props = {
   range: ChartRange;
   frequencyUnit: FrequencyUnit;
   showResonanceGuide: boolean;
+  showPhaseResponse: boolean;
 };
 
 type Cursor = { f: number; z: number; x: number; y: number };
@@ -105,7 +107,25 @@ function idealPathFor(object: CircuitObject, range: ChartRange): string {
   return sections.join(" ");
 }
 
-export function Chart({ objects, selectedId, onSelect, onUpdate, range, frequencyUnit, showResonanceGuide }: Props) {
+function phasePathFor(object: CircuitObject, range: ChartRange): string {
+  const sections: string[] = [];
+  let current = "";
+  let previousPhase: number | null = null;
+  for (let i = 0; i <= 420; i++) {
+    const f = 10 ** (log(range.fMin) + (i / 420) * (log(range.fMax) - log(range.fMin)));
+    const phase = phaseDegrees(object, f);
+    if (!Number.isFinite(phase) || (previousPhase !== null && Math.abs(phase - previousPhase) >= 150)) {
+      if (current) sections.push(current);
+      current = "";
+    }
+    if (Number.isFinite(phase)) current += `${current ? "L" : "M"}${xFor(f, range).toFixed(2)},${yForPhase(phase).toFixed(2)}`;
+    previousPhase = Number.isFinite(phase) ? phase : null;
+  }
+  if (current) sections.push(current);
+  return sections.join(" ");
+}
+
+export function Chart({ objects, selectedId, onSelect, onUpdate, range, frequencyUnit, showResonanceGuide, showPhaseResponse }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [cursors, setCursors] = useState<Record<CursorId, Cursor>>({ A: cursorAt(1e3, 1e3, range), B: cursorAt(1e6, 100, range) });
   const [cursorEnabled, setCursorEnabled] = useState<Record<CursorId, boolean>>({ A: false, B: false });
@@ -221,6 +241,7 @@ export function Chart({ objects, selectedId, onSelect, onUpdate, range, frequenc
                 }} />
                 {selectedPath && <path className="selection-path" d={pathFor(object, range)} stroke={object.color} />}
                 <path className="visible-path" d={pathFor(object, range)} stroke={object.color} />
+                {showPhaseResponse && <path className="phase-path" d={phasePathFor(object, range)} stroke={object.color} />}
               </g>
             );
           })}
@@ -243,8 +264,10 @@ export function Chart({ objects, selectedId, onSelect, onUpdate, range, frequenc
         </g>
         {majorF.map((f) => <text key={`fl${f}`} className="axis-label x-label" x={xFor(f, range)} y={MARGIN.top + PLOT_H + 30} textAnchor="middle"><PowerLabel value={f * frequencyFactor} unit={frequencyUnit === "rad" ? "rad/s" : "Hz"} /></text>)}
         {majorZ.map((z) => <text key={`zl${z}`} className="axis-label" x={MARGIN.left - 14} y={yFor(z, range) + 4} textAnchor="end"><PowerLabel value={z} unit="Ω" /></text>)}
-        <text className="axis-title" x={MARGIN.left + PLOT_W / 2} y={HEIGHT - 10} textAnchor="middle">{frequencyUnit === "rad" ? "Angular Frequency · rad/s" : "Frequency · Hz"}</text>
+        {showPhaseResponse && [-180, -90, 0, 90, 180].map((phase) => <g key={`phase-${phase}`} className="phase-axis"><line x1={MARGIN.left + PLOT_W} x2={MARGIN.left + PLOT_W + 6} y1={yForPhase(phase)} y2={yForPhase(phase)} /><text className="axis-label" x={MARGIN.left + PLOT_W + 11} y={yForPhase(phase) + 4}>{phase}°</text></g>)}
+        <text className="axis-title" x={MARGIN.left + PLOT_W / 2} y={HEIGHT - 12} textAnchor="middle">{frequencyUnit === "rad" ? "Angular Frequency · rad/s" : "Frequency · Hz"}</text>
         <text className="axis-title" transform={`translate(18 ${MARGIN.top + PLOT_H / 2}) rotate(-90)`} textAnchor="middle">Impedance Magnitude</text>
+        {showPhaseResponse && <text className="axis-title" transform={`translate(${WIDTH - 12} ${MARGIN.top + PLOT_H / 2}) rotate(90)`} textAnchor="middle">Phase · degrees</text>}
       </svg>
       <p className="chart-tip">Click to place the active cursor · Drag a cursor or curve to tune it</p>
     </div>

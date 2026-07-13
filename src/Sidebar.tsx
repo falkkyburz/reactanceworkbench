@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatEngineering, parseEngineering, UNITS } from "./engineering";
-import { circuitLabel, createCircuitNode, PARAMS, qualityFactor, resonanceFrequency, updateQualityFactor, type ChartRange, type CircuitNode, type CircuitObject, type ComponentType, type FrequencyUnit, type ObjectType, type ParameterKey, type Topology } from "./model";
+import { circuitLabel, createCircuitNode, cutoffFrequency, PARAMS, qualityFactor, resonanceFrequency, updateQualityFactor, type ChartRange, type CircuitNode, type CircuitObject, type ComponentType, type FrequencyUnit, type ObjectType, type ParameterKey, type Topology } from "./model";
 
 const ADD_OPTIONS: { type: ObjectType; topology: Topology }[] = [
   ...(["R", "L", "C", "RL", "RC", "LC", "RLC"] as ObjectType[]).map((type) => ({ type, topology: "series" as const })),
@@ -27,6 +27,8 @@ type Props = {
   onFrequencyUnitChange: (unit: FrequencyUnit) => void;
   showResonanceGuide: boolean;
   onShowResonanceGuideChange: (show: boolean) => void;
+  showPhaseResponse: boolean;
+  onShowPhaseResponseChange: (show: boolean) => void;
 };
 
 function ParameterField({ object, parameter, onUpdate }: { object: CircuitObject; parameter: ParameterKey; onUpdate: (object: CircuitObject) => void }) {
@@ -52,6 +54,7 @@ function ParameterField({ object, parameter, onUpdate }: { object: CircuitObject
 export function Sidebar(props: Props) {
   const selected = props.objects.find((object) => object.id === props.selectedId) ?? null;
   const resonance = selected ? resonanceFrequency(selected) : null;
+  const cutoff = selected ? cutoffFrequency(selected) : null;
   const q = selected ? qualityFactor(selected) : null;
   return (
     <aside className="sidebar">
@@ -65,7 +68,7 @@ export function Sidebar(props: Props) {
           {ADD_OPTIONS.map(({ type, topology }) => <button key={`${topology}-${type}`} className={`add-button type-${type.toLowerCase()}`} onClick={() => props.onAdd(type, topology)}>{circuitLabel(type, topology)}</button>)}
         </div>
       </section>
-      <RangeEditor range={props.range} onChange={props.onRangeChange} frequencyUnit={props.frequencyUnit} onFrequencyUnitChange={props.onFrequencyUnitChange} showResonanceGuide={props.showResonanceGuide} onShowResonanceGuideChange={props.onShowResonanceGuideChange} />
+      <RangeEditor range={props.range} onChange={props.onRangeChange} frequencyUnit={props.frequencyUnit} onFrequencyUnitChange={props.onFrequencyUnitChange} showResonanceGuide={props.showResonanceGuide} onShowResonanceGuideChange={props.onShowResonanceGuideChange} showPhaseResponse={props.showPhaseResponse} onShowPhaseResponseChange={props.onShowPhaseResponseChange} />
       <section className="objects-section">
         <div className="section-title"><span>Objects</span>{props.objects.length > 0 && <button className="text-button" onClick={props.onClear}>Clear</button>}</div>
         <div className="object-list">
@@ -89,6 +92,7 @@ export function Sidebar(props: Props) {
           {selected.type === "custom" && selected.circuit && <CircuitTreeEditor object={selected} onUpdate={props.onUpdate} />}
           {q !== null && <QualityField object={selected} value={q} onUpdate={props.onUpdate} />}
           {resonance && <label className="field resonance-field"><span>Resonance</span><input readOnly aria-readonly="true" aria-label={`Resonance In ${props.frequencyUnit === "hz" ? "Hz" : "Radians Per Second"}`} value={props.frequencyUnit === "hz" ? formatEngineering(resonance, "Hz") : formatEngineering(2 * Math.PI * resonance, "rad/s")} /></label>}
+          {cutoff && <label className="field resonance-field"><span>Cutoff Frequency</span><input readOnly aria-readonly="true" aria-label={`Cutoff Frequency In ${props.frequencyUnit === "hz" ? "Hz" : "Radians Per Second"}`} value={props.frequencyUnit === "hz" ? formatEngineering(cutoff, "Hz") : formatEngineering(2 * Math.PI * cutoff, "rad/s")} /></label>}
           <label className="color-field"><span>Curve Color</span><input type="color" value={selected.color} onChange={(e) => props.onUpdate({ ...selected, color: e.target.value })} /></label>
         </section>
       )}
@@ -174,7 +178,7 @@ function TreeControls({ label, canMoveUp, canMoveDown, onMove, onDelete }: { lab
   </span>;
 }
 
-function RangeEditor({ range, onChange, frequencyUnit, onFrequencyUnitChange, showResonanceGuide, onShowResonanceGuideChange }: { range: ChartRange; onChange: (range: ChartRange) => void; frequencyUnit: FrequencyUnit; onFrequencyUnitChange: (unit: FrequencyUnit) => void; showResonanceGuide: boolean; onShowResonanceGuideChange: (show: boolean) => void }) {
+function RangeEditor({ range, onChange, frequencyUnit, onFrequencyUnitChange, showResonanceGuide, onShowResonanceGuideChange, showPhaseResponse, onShowPhaseResponseChange }: { range: ChartRange; onChange: (range: ChartRange) => void; frequencyUnit: FrequencyUnit; onFrequencyUnitChange: (unit: FrequencyUnit) => void; showResonanceGuide: boolean; onShowResonanceGuideChange: (show: boolean) => void; showPhaseResponse: boolean; onShowPhaseResponseChange: (show: boolean) => void }) {
   const fields: { rangeKey: keyof ChartRange; label: string; unit: string }[] = [
     { rangeKey: "fMin", label: "X Min", unit: frequencyUnit === "hz" ? "Hz" : "rad/s" }, { rangeKey: "fMax", label: "X Max", unit: frequencyUnit === "hz" ? "Hz" : "rad/s" },
     { rangeKey: "zMin", label: "Y Min", unit: "Ω" }, { rangeKey: "zMax", label: "Y Max", unit: "Ω" },
@@ -184,6 +188,7 @@ function RangeEditor({ range, onChange, frequencyUnit, onFrequencyUnitChange, sh
     <div className="settings-content">
       <div className="setting-row"><span>Frequency Unit</span><div className="unit-toggle"><button className={frequencyUnit === "hz" ? "active" : ""} onClick={() => onFrequencyUnitChange("hz")}>Hz</button><button className={frequencyUnit === "rad" ? "active" : ""} onClick={() => onFrequencyUnitChange("rad")}>rad/s</button></div></div>
       <div className="setting-row"><span>Resonance Guide</span><button className={`settings-switch ${showResonanceGuide ? "on" : ""}`} role="switch" aria-checked={showResonanceGuide} aria-label={`${showResonanceGuide ? "Disable" : "Enable"} Resonance Guide`} onClick={() => onShowResonanceGuideChange(!showResonanceGuide)}><span className="object-switch-track"><span className="object-switch-thumb" /></span></button></div>
+      <div className="setting-row"><span>Phase Response</span><button className={`settings-switch ${showPhaseResponse ? "on" : ""}`} role="switch" aria-checked={showPhaseResponse} aria-label={`${showPhaseResponse ? "Disable" : "Enable"} Phase Response`} onClick={() => onShowPhaseResponseChange(!showPhaseResponse)}><span className="object-switch-track"><span className="object-switch-thumb" /></span></button></div>
       <div className="range-grid">{fields.map((field) => <RangeField key={field.rangeKey} {...field} range={range} onChange={onChange} frequencyUnit={frequencyUnit} />)}</div>
     </div>
   </details>;

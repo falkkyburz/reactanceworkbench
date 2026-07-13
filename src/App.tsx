@@ -53,6 +53,7 @@ export default function App() {
   const [range, setRange] = useState<ChartRange>(defaultRange);
   const [frequencyUnit, setFrequencyUnit] = useState<FrequencyUnit>("hz");
   const [showResonanceGuide, setShowResonanceGuide] = useState(true);
+  const [showPhaseResponse, setShowPhaseResponse] = useState(true);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(objects)), [objects]);
@@ -85,6 +86,7 @@ export default function App() {
     setRange(defaultRange);
     setFrequencyUnit("hz");
     setShowResonanceGuide(true);
+    setShowPhaseResponse(true);
   };
   const exportJson = () => {
     const blob = new Blob([JSON.stringify(objects, null, 2)], { type: "application/json" });
@@ -127,13 +129,15 @@ export default function App() {
         onFrequencyUnitChange={setFrequencyUnit}
         showResonanceGuide={showResonanceGuide}
         onShowResonanceGuideChange={setShowResonanceGuide}
+        showPhaseResponse={showPhaseResponse}
+        onShowPhaseResponseChange={setShowPhaseResponse}
       />
       <section className="workspace">
         <div className="sr-only">
           <h2>Interactive reactance and RLC impedance chart</h2>
           <p>Plot resistance, inductance and capacitance across frequency, analyze series RL, RC, LC and RLC circuits, and measure resonance and quality factor.</p>
         </div>
-        <Chart objects={objects} selectedId={selectedId} onSelect={setSelectedId} onUpdate={updateObject} range={range} frequencyUnit={frequencyUnit} showResonanceGuide={showResonanceGuide} />
+        <Chart objects={objects} selectedId={selectedId} onSelect={setSelectedId} onUpdate={updateObject} range={range} frequencyUnit={frequencyUnit} showResonanceGuide={showResonanceGuide} showPhaseResponse={showPhaseResponse} />
       </section>
       <input ref={fileInput} hidden type="file" accept="application/json,.json" onChange={importJson} />
     </main>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatEngineering, parseEngineering } from "./engineering";
-import { impedance, qualityFactor, resonanceFrequency, updateFromDrag, updateQualityFactor, updateResonanceFromDrag, type CircuitObject } from "./model";
+import { cutoffFrequency, impedance, phaseDegrees, qualityFactor, resonanceFrequency, updateFromDrag, updateQualityFactor, updateResonanceFromDrag, type CircuitObject } from "./model";
 
 describe("engineering values", () => {
   it("parses common prefixes", () => {
@@ -70,6 +70,30 @@ describe("impedance", () => {
     expect(impedance(rc, frequency)).toBeCloseTo(1 / Math.hypot(1 / 100, omega * 1e-6));
     expect(impedance(rl, frequency)).toBeCloseTo(1 / Math.hypot(1 / 100, 1 / (omega * 1e-3)));
     expect(impedance(lc, resonanceFrequency(lc)!)).toBeGreaterThan(1e12);
+  });
+  it("calculates cutoff frequency for series and parallel RL/RC objects", () => {
+    const variants: CircuitObject[] = [
+      { id: "rls", name: "RL", type: "RL", topology: "series", color: "", visible: true, r: 100, l: 1e-3 },
+      { id: "rlp", name: "R|L", type: "RL", topology: "parallel", color: "", visible: true, r: 100, l: 1e-3 },
+      { id: "rcs", name: "RC", type: "RC", topology: "series", color: "", visible: true, r: 100, c: 1e-6 },
+      { id: "rcp", name: "R|C", type: "RC", topology: "parallel", color: "", visible: true, r: 100, c: 1e-6 },
+    ];
+    expect(cutoffFrequency(variants[0])).toBeCloseTo(100 / (2 * Math.PI * 1e-3));
+    expect(cutoffFrequency(variants[1])).toBeCloseTo(cutoffFrequency(variants[0])!);
+    expect(cutoffFrequency(variants[2])).toBeCloseTo(1 / (2 * Math.PI * 100 * 1e-6));
+    expect(cutoffFrequency(variants[3])).toBeCloseTo(cutoffFrequency(variants[2])!);
+  });
+  it("calculates impedance phase for ideal and combined circuits", () => {
+    const resistor: CircuitObject = { id: "r", name: "R", type: "R", topology: "series", color: "", visible: true, r: 100 };
+    const inductor: CircuitObject = { id: "l", name: "L", type: "L", topology: "series", color: "", visible: true, l: 1e-3 };
+    const capacitor: CircuitObject = { id: "c", name: "C", type: "C", topology: "series", color: "", visible: true, c: 1e-6 };
+    const seriesRl: CircuitObject = { id: "rl", name: "RL", type: "RL", topology: "series", color: "", visible: true, r: 100, l: 1e-3 };
+    const parallelRl = { ...seriesRl, id: "rlp", topology: "parallel" as const };
+    expect(phaseDegrees(resistor, 1000)).toBeCloseTo(0);
+    expect(phaseDegrees(inductor, 1000)).toBeCloseTo(90);
+    expect(phaseDegrees(capacitor, 1000)).toBeCloseTo(-90);
+    expect(phaseDegrees(seriesRl, cutoffFrequency(seriesRl)!)).toBeCloseTo(45);
+    expect(phaseDegrees(parallelRl, cutoffFrequency(parallelRl)!)).toBeCloseTo(45);
   });
   it("evaluates nested custom series and parallel groups", () => {
     const custom: CircuitObject = {

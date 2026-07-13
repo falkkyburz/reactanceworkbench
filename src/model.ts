@@ -79,30 +79,31 @@ export function createObject(type: ObjectType, index: number, topology: Topology
 
 export function impedance(object: CircuitObject, frequencyHz: number): number {
   const omega = 2 * Math.PI * frequencyHz;
-  if (object.type === "custom") {
-    if (!object.circuit) return Number.NaN;
-    const z = nodeImpedance(object.circuit, omega);
-    return Math.hypot(z.re, z.im);
-  }
+  const z = complexImpedance(object, omega);
+  return Math.hypot(z.re, z.im);
+}
+
+function complexImpedance(object: CircuitObject, omega: number): Complex {
+  if (object.type === "custom") return object.circuit ? nodeImpedance(object.circuit, omega) : { re: Number.NaN, im: Number.NaN };
   const r = object.r ?? 0;
   const xl = omega * (object.l ?? 0);
   const xc = object.c ? 1 / (omega * object.c) : 0;
   if (object.topology === "parallel") {
     switch (object.type) {
-      case "RL": return 1 / Math.hypot(1 / r, 1 / xl);
-      case "RC": return 1 / Math.hypot(1 / r, omega * (object.c ?? 0));
-      case "LC": return 1 / Math.abs(omega * (object.c ?? 0) - 1 / xl);
+      case "RL": return reciprocal({ re: 1 / r, im: -1 / xl });
+      case "RC": return reciprocal({ re: 1 / r, im: omega * (object.c ?? 0) });
+      case "LC": return reciprocal({ re: 0, im: omega * (object.c ?? 0) - 1 / xl });
       default: break;
     }
   }
   switch (object.type) {
-    case "R": return r;
-    case "L": return xl;
-    case "C": return xc;
-    case "RL": return Math.hypot(r, xl);
-    case "RC": return Math.hypot(r, xc);
-    case "LC": return Math.abs(xl - xc);
-    case "RLC": return Math.hypot(r, xl - xc);
+    case "R": return { re: r, im: 0 };
+    case "L": return { re: 0, im: xl };
+    case "C": return { re: 0, im: -xc };
+    case "RL": return { re: r, im: xl };
+    case "RC": return { re: r, im: -xc };
+    case "LC": return { re: 0, im: xl - xc };
+    case "RLC": return { re: r, im: xl - xc };
   }
 }
 
@@ -121,6 +122,18 @@ function nodeImpedance(node: CircuitNode, omega: number): Complex {
   if (node.children.length === 0) return { re: Number.NaN, im: Number.NaN };
   if (node.topology === "series") return node.children.map((child) => nodeImpedance(child, omega)).reduce(addComplex, { re: 0, im: 0 });
   return reciprocal(node.children.map((child) => reciprocal(nodeImpedance(child, omega))).reduce(addComplex, { re: 0, im: 0 }));
+}
+
+export function phaseDegrees(object: CircuitObject, frequencyHz: number): number {
+  if (frequencyHz <= 0) return Number.NaN;
+  const z = complexImpedance(object, 2 * Math.PI * frequencyHz);
+  return Math.atan2(z.im, z.re) * 180 / Math.PI;
+}
+
+export function cutoffFrequency(object: CircuitObject): number | null {
+  if (object.type === "RL" && object.r && object.l) return object.r / (2 * Math.PI * object.l);
+  if (object.type === "RC" && object.r && object.c) return 1 / (2 * Math.PI * object.r * object.c);
+  return null;
 }
 
 export function resonanceFrequency(object: CircuitObject): number | null {
